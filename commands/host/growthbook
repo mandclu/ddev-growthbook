@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#ddev-generated
+
+## Description: Open the GrowthBook UI in your default browser
+## Usage: growthbook
+## Example: ddev growthbook
+
+ddev launch :3000

@@ -1,0 +1,90 @@
+#ddev-generated
+services:
+  mongo:
+    container_name: ddev-${DDEV_SITENAME}-mongo
+    image: ${GROWTHBOOK_MONGO_IMAGE:-mongo:7}
+    hostname: mongo
+    restart: "no"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${GROWTHBOOK_MONGO_USER:-root}
+      - MONGO_INITDB_ROOT_PASSWORD=${GROWTHBOOK_MONGO_PASSWORD:-growthbook_dev_password}
+    volumes:
+      - growthbook-mongo:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh -u \"$${MONGO_INITDB_ROOT_USERNAME}\" -p \"$${MONGO_INITDB_ROOT_PASSWORD}\" --authenticationDatabase admin --quiet --eval \"db.runCommand({ ping: 1 }).ok\" | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+
+  growthbook-warehouse:
+    container_name: ddev-${DDEV_SITENAME}-growthbook-warehouse
+    image: ${GROWTHBOOK_POSTGRES_IMAGE:-postgres:16-alpine}
+    hostname: growthbook-warehouse
+    restart: "no"
+    expose:
+      - "5432"
+    environment:
+      - POSTGRES_DB=${GROWTHBOOK_WAREHOUSE_DB:-growthbook}
+      - POSTGRES_USER=${GROWTHBOOK_WAREHOUSE_USER:-growthbook}
+      - POSTGRES_PASSWORD=${GROWTHBOOK_WAREHOUSE_PASSWORD:-growthbook_dev_password}
+    volumes:
+      - growthbook-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+
+  growthbook:
+    container_name: ddev-${DDEV_SITENAME}-growthbook
+    image: ${GROWTHBOOK_DOCKER_IMAGE:-growthbook/growthbook:latest}
+    hostname: growthbook
+    restart: "no"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      growthbook-warehouse:
+        condition: service_healthy
+    expose:
+      - "3000"
+      - "3100"
+    env_file:
+      - .env.growthbook
+    environment:
+      - VIRTUAL_HOST=$DDEV_HOSTNAME
+      - HTTPS_EXPOSE=3000:3000,3100:3100
+      - HTTP_EXPOSE=3001:3000,3101:3100
+      - APP_ORIGIN=https://${DDEV_HOSTNAME}:3000
+      - API_HOST=https://${DDEV_HOSTNAME}:3100
+      - MONGODB_URI=mongodb://${GROWTHBOOK_MONGO_USER:-root}:${GROWTHBOOK_MONGO_PASSWORD:-growthbook_dev_password}@mongo:27017/growthbook?authSource=admin
+    volumes:
+      - growthbook-uploads:/usr/local/src/app/packages/back-end/uploads
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/node", "-e", "fetch('http://127.0.0.1:3100/healthcheck').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    x-ddev:
+      describe-url-port: |
+        UI: https://${DDEV_HOSTNAME}:3000
+        API: https://${DDEV_HOSTNAME}:3100
+      describe-info: |
+        Internal API: http://growthbook:3100
+        Warehouse (Postgres): growthbook-warehouse:5432
+
+volumes:
+  growthbook-mongo:
+  growthbook-postgres:
+  growthbook-uploads:

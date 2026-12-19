@@ -1,0 +1,57 @@
+name: growthbook
+ddev_version_constraint: ">= v1.23.0"
+
+project_files:
+  - docker-compose.growthbook.yaml
+  - commands/host/growthbook
+
+global_files: []
+
+post_install_actions:
+  - |
+    #ddev-description: Generate random JWT_SECRET and ENCRYPTION_KEY in .ddev/.env.growthbook if not already set
+    set -eu
+    cd "${DDEV_APPROOT:-$PWD}/.ddev"
+    env_file=".env.growthbook"
+
+    gen_secret() {
+      if command -v openssl >/dev/null 2>&1; then
+        openssl rand -hex 32
+      else
+        head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
+      fi
+    }
+
+    touch "$env_file"
+    if ! grep -q '^JWT_SECRET=.\+' "$env_file"; then
+      # Remove any empty placeholder before appending
+      grep -v '^JWT_SECRET=' "$env_file" > "${env_file}.tmp" || true
+      mv "${env_file}.tmp" "$env_file"
+      printf 'JWT_SECRET=%s\n' "$(gen_secret)" >> "$env_file"
+    fi
+    if ! grep -q '^ENCRYPTION_KEY=.\+' "$env_file"; then
+      grep -v '^ENCRYPTION_KEY=' "$env_file" > "${env_file}.tmp" || true
+      mv "${env_file}.tmp" "$env_file"
+      printf 'ENCRYPTION_KEY=%s\n' "$(gen_secret)" >> "$env_file"
+    fi
+
+    echo ""
+    echo "ddev-growthbook installed."
+    echo "Secrets initialized in .ddev/.env.growthbook (keep this file out of version control if needed)."
+    echo "Run 'ddev restart' to start GrowthBook, MongoDB, and the PostgreSQL warehouse."
+    echo "Then open the UI with 'ddev growthbook' (https://${DDEV_HOSTNAME:-<project>.ddev.site}:3000)."
+    echo ""
+
+removal_actions:
+  - |
+    #ddev-description: Remove generated .ddev/.env.growthbook secrets file
+    env_file="${DDEV_APPROOT:-..}/.ddev/.env.growthbook"
+    if [ -f "$env_file" ]; then
+      rm -f "$env_file"
+      echo "Removed .ddev/.env.growthbook."
+    fi
+  - |
+    #ddev-description: Remind user to restart DDEV and optionally remove data volumes
+    echo "ddev-growthbook removed. Run 'ddev restart' to apply changes."
+    echo "Persistent Docker volumes (growthbook-mongo, growthbook-postgres, growthbook-uploads) were preserved."
+    echo "To delete all GrowthBook data, run: docker volume rm ddev-${DDEV_SITENAME:-<project>}_growthbook-mongo ddev-${DDEV_SITENAME:-<project>}_growthbook-postgres ddev-${DDEV_SITENAME:-<project>}_growthbook-uploads"
